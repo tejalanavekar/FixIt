@@ -1,20 +1,18 @@
 import { useSidebarStore } from '../../store/sideBarStore'
-import { useThemeStore } from '../../store/themeStore'
+import { Menu } from 'lucide-react'
 
 export default function MiniSidebar() {
   const { toggleSidebar } = useSidebarStore()
-  const { isDark } = useThemeStore()
 
   return (
-    <button
-      onClick={toggleSidebar}
-      className={`absolute top-4 left-4 z-10 text-2xl transition-colors ${
-        isDark
-          ? 'text-gray-400 hover:text-white'
-          : 'text-gray-600 hover:text-black'
-      }`}
-    >
-      ☰
-    </button>
+    <div className="w-14 h-screen flex flex-col items-center pt-4 border-r border-line bg-panel">
+      <button
+        onClick={toggleSidebar}
+        aria-label="Open sidebar"
+        className="flex h-9 w-9 items-center justify-center rounded-lg text-mute transition hover:bg-panel2 hover:text-ink"
+      >
+        <Menu size={20} />
+      </button>
+    </div>
   )
 }

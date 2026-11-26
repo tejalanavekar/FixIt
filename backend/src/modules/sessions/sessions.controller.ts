@@ -1,93 +1,102 @@
 import { Response } from 'express'
+import { z } from 'zod'
 import { AuthedRequest } from '../../middleware/auth.middleware'
 import * as sessionsService from './sessions.service'
 
+// Express 5 forwards rejected promises to the error middleware, so validation
+// and service failures need no try/catch here.
+
+const SandboxPayloadSchema = z.object({
+  concept: z.string().min(1),
+  difficulty: z.string().min(1),
+  estimatedMinutes: z.number(),
+  skills: z.array(z.string()).default([]),
+  language: z.string().min(1),
+  brokenCode: z.string(),
+  solutionCode: z.string(),
+  task: z.string(),
+  hints: z.array(z.string()),
+  conceptOverview: z.string(),
+  realWorldAnalogy: z.string(),
+  requestFlow: z.string(),
+  syntaxBreakdown: z.unknown(),
+  quizQuestion: z.string(),
+  quizOptions: z.array(z.string()),
+  quizCorrectIndex: z.number()
+})
+
+const CreateSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  userInput: z.string().trim().min(1).max(500),
+  sandbox: SandboxPayloadSchema
+})
+
+const UpdateSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200).optional(),
+    status: z.enum(['in_progress', 'completed', 'gave_up']).optional(),
+    bookmarked: z.boolean().optional()
+  })
+  .refine((v) => Object.keys(v).length > 0, 'No fields to update')
+
+const UpdateSandboxSchema = z
+  .object({
+    quizQuestion: z.string().optional(),
+    quizOptions: z.array(z.string()).length(4).optional(),
+    quizCorrectIndex: z.number().min(0).max(3).optional(),
+    isSolved: z.boolean().optional(),
+    currentCode: z.string().max(100_000).optional(),
+    progress: z.number().min(0).max(100).optional()
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), 'No fields to update')
+
+const AttemptSchema = z.object({
+  submittedCode: z.string().min(1).max(100_000),
+  isCorrect: z.boolean().default(false)
+})
+
+const IdSchema = z.string().uuid('Invalid session id')
+
 export const create = async (req: AuthedRequest, res: Response) => {
-  try {
-    const { title, userInput, sandbox } = req.body
-    if (!title || !userInput || !sandbox) {
-      return res.status(400).json({ error: 'title, userInput and sandbox are required' })
-    }
-    const result = await sessionsService.createSession(req.user!.dbId, title, userInput, sandbox)
-    res.status(201).json(result)
-  } catch (error) {
-    console.error(error)
-    res.status(500).json({ error: 'Failed to create session' })
-  }
+  const { title, userInput, sandbox } = CreateSchema.parse(req.body)
+  const result = await sessionsService.createSession(req.user!.dbId, title, userInput, sandbox)
+  res.status(201).json(result)
 }
 
 export const list = async (req: AuthedRequest, res: Response) => {
-  try {
-    const sessions = await sessionsService.listSessions(req.user!.dbId)
-    res.json({ sessions })
-  } catch (error) {
-    console.error(error)
-    res.status(500).json({ error: 'Failed to list sessions' })
-  }
+  const sessions = await sessionsService.listSessions(req.user!.dbId)
+  res.json({ sessions })
 }
 
 export const getDetail = async (req: AuthedRequest, res: Response) => {
-  try {
-    const result = await sessionsService.getSessionDetail(String(req.params.id), req.user!.dbId)
-    res.json(result)
-  } catch (error) {
-    console.error(error)
-    res.status(500).json({ error: 'Failed to load session' })
-  }
+  const result = await sessionsService.getSessionDetail(IdSchema.parse(req.params.id), req.user!.dbId)
+  res.json(result)
 }
 
 export const update = async (req: AuthedRequest, res: Response) => {
-  try {
-    const { title, status, bookmarked } = req.body
-    const session = await sessionsService.updateSessionMeta(String(req.params.id), req.user!.dbId, { title, status, bookmarked })
-    res.json({ session })
-  } catch (error) {
-    console.error(error)
-    res.status(500).json({ error: 'Failed to update session' })
-  }
+  const updates = UpdateSchema.parse(req.body)
+  const session = await sessionsService.updateSessionMeta(IdSchema.parse(req.params.id), req.user!.dbId, updates)
+  res.json({ session })
 }
 
 export const remove = async (req: AuthedRequest, res: Response) => {
-  try {
-    await sessionsService.deleteSession(String(req.params.id), req.user!.dbId)
-    res.status(204).end()
-  } catch (error) {
-    console.error(error)
-    res.status(500).json({ error: 'Failed to delete session' })
-  }
+  await sessionsService.deleteSession(IdSchema.parse(req.params.id), req.user!.dbId)
+  res.status(204).end()
 }
 
 export const updateSandbox = async (req: AuthedRequest, res: Response) => {
-  try {
-    const { quizQuestion, quizOptions, quizCorrectIndex, isSolved, currentCode, progress } = req.body
-    const sandbox = await sessionsService.updateSandbox(String(req.params.id), { quizQuestion, quizOptions, quizCorrectIndex, isSolved, currentCode, progress })
-    res.json({ sandbox })
-  } catch (error) {
-    console.error(error)
-    res.status(500).json({ error: 'Failed to update sandbox' })
-  }
+  const updates = UpdateSandboxSchema.parse(req.body)
+  const sandbox = await sessionsService.updateSandbox(IdSchema.parse(req.params.id), req.user!.dbId, updates)
+  res.json({ sandbox })
 }
 
 export const submitAttempt = async (req: AuthedRequest, res: Response) => {
-  try {
-    const { submittedCode, isCorrect } = req.body
-    if (!submittedCode) {
-      return res.status(400).json({ error: 'submittedCode is required' })
-    }
-    await sessionsService.recordAttempt(String(req.params.id), submittedCode, !!isCorrect)
-    res.status(201).json({ ok: true })
-  } catch (error) {
-    console.error(error)
-    res.status(500).json({ error: 'Failed to record attempt' })
-  }
+  const { submittedCode, isCorrect } = AttemptSchema.parse(req.body)
+  await sessionsService.recordAttempt(IdSchema.parse(req.params.id), req.user!.dbId, submittedCode, isCorrect)
+  res.status(201).json({ ok: true })
 }
 
 export const stats = async (req: AuthedRequest, res: Response) => {
-  try {
-    const profile = await sessionsService.getProfileStats(req.user!.dbId, req.user!.authId)
-    res.json(profile)
-  } catch (error) {
-    console.error(error)
-    res.status(500).json({ error: 'Failed to load profile stats' })
-  }
+  const profile = await sessionsService.getProfileStats(req.user!.dbId, req.user!.authId)
+  res.json(profile)
 }

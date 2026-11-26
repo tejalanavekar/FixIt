@@ -30,3 +30,10 @@ export const useThemeStore = create<ThemeStore>()(
     }
   )
 )
+
+// Call on logout so the next person to use this device lands on the system
+// theme instead of whoever signed out's explicit choice.
+export const resetThemeOnLogout = () => {
+  useThemeStore.persist.clearStorage()
+  useThemeStore.setState({ theme: 'system', isDark: getSystemIsDark() })
+}

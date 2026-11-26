@@ -2,6 +2,40 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ───────────────────────── Debugger design tokens ──────────────────────────
+   Every colour lives here once, as "R G B" numbers so Tailwind opacity
+   helpers work (bg-live/20 etc). tailwind.config.js points classes like
+   bg-panel / text-ink / border-line at these variables, so a component
+   writes `bg-panel` once instead of checking isDark. When App.tsx adds the
+   `dark` class to <html>, the values below swap and every screen follows. */
+:root {
+  --canvas: 244 242 238;   /* page background        */
+  --panel: 255 255 255;    /* cards                   */
+  --panel2: 239 236 230;   /* inputs, inner panels    */
+  --ink: 27 26 34;         /* main text               */
+  --mute: 94 90 102;       /* secondary text          */
+  --line: 220 216 208;     /* borders, dividers       */
+  --err: 217 58 63;        /* the bug / a wrong fix   */
+  --ok: 30 138 82;         /* the bug caught / fixed  */
+}
+.dark {
+  --canvas: 18 17 23;
+  --panel: 27 26 34;
+  --panel2: 34 33 43;
+  --ink: 239 237 243;
+  --mute: 161 157 171;
+  --line: 46 44 56;
+  --err: 255 93 98;
+  --ok: 79 217 143;
+}
+/* The code editor itself stays dark in both themes, like a real editor. */
+:root {
+  --ed: 22 21 28;
+  --ed-line: 42 40 51;
+  --ed-ink: 230 227 238;
+  --ed-mute: 111 106 124;
+}
+
 /* Accent color — set dynamically by App.tsx via CSS custom properties.
    Overrides Tailwind's hardcoded blue classes so every primary button/border/text
    picks up the user's chosen accent without touching every component. */
@@ -39,3 +73,68 @@
 .scrollbar-hover::-webkit-scrollbar-thumb { background-color: transparent; border-radius: 3px; }
 .scrollbar-hover:hover::-webkit-scrollbar-thumb { background-color: rgba(128, 128, 128, 0.5); }
 
+/* ───────────────────────── Debugger motion (plain CSS) ──────────────────────
+   Small looping effects are CSS keyframes: cheaper than JS and no library
+   needed. Each element's *resting* style is the finished look, so when
+   prefers-reduced-motion turns animation off below, the end state still shows. */
+
+/* Staggered entrance: add .rise-in and style={{ '--i': n }} */
+.rise-in { animation: rise-in .6s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 70ms); }
+@keyframes rise-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+/* The bug: crawling legs, a scurry on a wrong fix, a squash on the right one */
+.bug-legs { animation: bug-leg .16s linear infinite alternate; transform-origin: 15px 15px; }
+.bug-legs.b { animation-direction: alternate-reverse; }
+@keyframes bug-leg { to { transform: rotate(9deg); } }
+.bug.idle .bug-legs { animation-play-state: paused; }
+.bug.scurry svg { animation: bug-scurry .45s; }
+@keyframes bug-scurry { 20% { transform: rotate(60deg) translateY(-4px); } 50% { transform: rotate(120deg) translateY(4px); } 80% { transform: rotate(70deg); } }
+.bug.squash svg { transform: rotate(90deg) scale(1.25,.15); opacity: 0; transition: transform .25s ease-in, opacity .35s .35s; }
+
+/* The broken line's red squiggle, and its switch to green once fixed */
+.sq { position: relative; }
+.sq::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 2px; height: 4px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='4'%3E%3Cpath d='M0 3 L2 1 L4 3 L6 1 L8 3' fill='none' stroke='%23d93a3f' stroke-width='1.3'/%3E%3C/svg%3E") repeat-x;
+  transition: opacity .3s;
+}
+.ed-fixed .sq::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='4'%3E%3Cpath d='M0 3 L2 1 L4 3 L6 1 L8 3' fill='none' stroke='%231e8a52' stroke-width='1.3'/%3E%3C/svg%3E");
+  animation: sq-fade .6s .9s forwards;
+}
+@keyframes sq-fade { to { opacity: 0; } }
+
+/* A splat of tiny particles when the bug is squashed */
+.splat { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: rgb(var(--ok)); pointer-events: none; animation: splat-pop .6s ease-out forwards; }
+@keyframes splat-pop { to { transform: translate(var(--x), var(--y)) scale(.2); opacity: 0; } }
+
+/* A wrong fix shakes the editor */
+.shake-once { animation: shake .4s; }
+@keyframes shake { 25% { transform: translateX(-6px); } 50% { transform: translateX(5px); } 75% { transform: translateX(-3px); } }
+
+/* A light sweep across the primary CTA once there's something to run */
+.cta-ready { position: relative; overflow: hidden; }
+.cta-ready::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / .35) 50%, transparent 70%);
+  transform: translateX(-100%); animation: cta-sweep 2.4s ease-in-out infinite;
+}
+@keyframes cta-sweep { to { transform: translateX(100%); } }
+
+/* A gentle pulse on the Bug of the day icon so it reads as "alive" */
+.bug-pulse { animation: bug-pulse 2.4s ease-in-out infinite; }
+@keyframes bug-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Monaco gutter marker: the bug's line, red while open, green once fixed */
+.fixit-gutter-bug::before {
+  content: ""; display: block; width: 8px; height: 8px; margin: 5px auto 0;
+  border-radius: 50%; background: rgb(var(--err)); animation: bug-pulse 1.1s ease-in-out infinite;
+}
+.fixit-gutter-fixed::before {
+  content: ""; display: block; width: 8px; height: 8px; margin: 5px auto 0;
+  border-radius: 50%; background: rgb(var(--ok));
+}

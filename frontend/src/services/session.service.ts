@@ -90,6 +90,17 @@ export const submitAttempt = async (sessionId: string, submittedCode: string, is
   await apiClient.post(`/api/sessions/${sessionId}/attempts`, { submittedCode, isCorrect })
 }
 
+// Profile reads/writes go through the API because row level security blocks the
+// browser's anon key from the `users` table.
+export const getProfile = async (): Promise<{ username: string | null; email: string | null }> => {
+  const response = await apiClient.get('/api/me')
+  return response.data
+}
+
+export const updateProfile = async (updates: { username?: string; fullName?: string }): Promise<void> => {
+  await apiClient.patch('/api/me', updates)
+}
+
 export const getProfileStats = async (): Promise<ProfileStats> => {
   const response = await apiClient.get('/api/sessions/stats')
   return response.data

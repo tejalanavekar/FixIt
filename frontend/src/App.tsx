@@ -29,6 +29,8 @@ function App() {
     }
     mq.addEventListener('change', handler)
     return () => mq.removeEventListener('change', handler)
+    // setTheme is a stable zustand action; listing it would only churn the listener.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Apply accent color as CSS custom properties on :root

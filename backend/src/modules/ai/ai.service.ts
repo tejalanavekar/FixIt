@@ -1,12 +1,15 @@
-//Creating the openai client
+// Groq-hosted chat completions, parsed and schema-validated before use.
 import OpenAI from 'openai'
 import { z } from 'zod'
 import { env } from '../../config/env'
-import { SANDBOX_SYSTEM_PROMPT, userPrompt, QUIZ_RETRY_SYSTEM_PROMPT, quizRetryPrompt } from './ai.prompts';
+import { AppError } from '../../middleware/error.middleware'
+import { SANDBOX_SYSTEM_PROMPT, userPrompt, QUIZ_RETRY_SYSTEM_PROMPT, quizRetryPrompt } from './ai.prompts'
 
 export const openai = new OpenAI({
   apiKey: env.groqApiKey,
-  baseURL: 'https://api.groq.com/openai/v1'
+  baseURL: 'https://api.groq.com/openai/v1',
+  timeout: env.aiTimeoutMs,
+  maxRetries: 2
 })
 
 const SyntaxBreakdownSchema = z.object({
@@ -36,53 +39,6 @@ const SandboxSchema = z.object({
 
 export type SandboxData = z.infer<typeof SandboxSchema>
 
-export const generateSandbox = async (userInput: string): Promise<SandboxData> => {
-  
-  // Call OpenAI
-  const completion = await openai.chat.completions.create({
-    model: 'llama-3.3-70b-versatile',
-    response_format: { type: 'json_object' },
-    messages: [
-      {
-        role: 'system',
-        content: SANDBOX_SYSTEM_PROMPT
-      },
-      {
-        role: 'user',
-        content: userPrompt(userInput)
-      }
-    ],
-    temperature: 0.7,
-    max_tokens: 2000
-  })
-
-  // Get the response text
-  const rawContent = completion.choices[0]?.message?.content
-
-  if (!rawContent) {
-    throw new Error('OpenAI returned empty response')
-  }
-
-  // Parse JSON
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(rawContent)
-  } catch {
-    throw new Error('OpenAI returned invalid JSON')
-  }
-
-  // Validate with Zod
-  const result = SandboxSchema.safeParse(parsed)
-
-  if (!result.success) {
-    console.error('Zod validation failed:', result.error.issues)
-    throw new Error('AI response did not match expected schema')
-  }
-
-  return result.data
-
-}
-
 const QuizRetrySchema = z.object({
   quizQuestion: z.string(),
   quizOptions: z.array(z.string()).length(4),
@@ -91,33 +47,59 @@ const QuizRetrySchema = z.object({
 
 export type QuizRetryData = z.infer<typeof QuizRetrySchema>
 
-export const regenerateQuiz = async (concept: string, previousQuestion: string): Promise<QuizRetryData> => {
-  const completion = await openai.chat.completions.create({
-    model: 'llama-3.3-70b-versatile',
-    response_format: { type: 'json_object' },
-    messages: [
-      { role: 'system', content: QUIZ_RETRY_SYSTEM_PROMPT },
-      { role: 'user', content: quizRetryPrompt(concept, previousQuestion) }
-    ],
-    temperature: 0.7,
-    max_tokens: 500
-  })
+/**
+ * One JSON-mode completion, parsed and validated. Every upstream or
+ * malformed-output failure becomes an AppError with a client-safe message.
+ */
+async function completeJson<T extends z.ZodTypeAny>(
+  systemPrompt: string,
+  prompt: string,
+  schema: T,
+  maxTokens: number
+): Promise<z.infer<T>> {
+  let completion
+  try {
+    completion = await openai.chat.completions.create({
+      model: env.groqModel,
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: prompt }
+      ],
+      temperature: 0.7,
+      max_tokens: maxTokens
+    })
+  } catch (err) {
+    const status = (err as { status?: number }).status
+    console.error(JSON.stringify({ level: 'error', scope: 'groq', model: env.groqModel, status, message: (err as Error).message }))
+    if (status === 429) throw new AppError(429, 'The AI service is busy. Try again in a moment.', 'ai_rate_limited')
+    if (status === 404) throw new AppError(503, 'The configured AI model is unavailable.', 'ai_model_unavailable')
+    throw new AppError(502, 'The AI service is unavailable. Try again shortly.', 'ai_unavailable')
+  }
 
   const rawContent = completion.choices[0]?.message?.content
-  if (!rawContent) throw new Error('OpenAI returned empty response')
+  if (!rawContent) {
+    throw new AppError(502, 'The AI service returned an empty response.', 'ai_empty_response')
+  }
 
   let parsed: unknown
   try {
     parsed = JSON.parse(rawContent)
   } catch {
-    throw new Error('OpenAI returned invalid JSON')
+    throw new AppError(502, 'The AI service returned malformed output. Try again.', 'ai_invalid_json')
   }
 
-  const result = QuizRetrySchema.safeParse(parsed)
+  const result = schema.safeParse(parsed)
   if (!result.success) {
-    console.error('Zod validation failed:', result.error.issues)
-    throw new Error('AI response did not match expected schema')
+    console.error(JSON.stringify({ level: 'error', scope: 'groq', issue: 'schema_mismatch', issues: result.error.issues }))
+    throw new AppError(502, 'The AI response was incomplete. Try again.', 'ai_schema_mismatch')
   }
 
   return result.data
 }
+
+export const generateSandbox = (userInput: string): Promise<SandboxData> =>
+  completeJson(SANDBOX_SYSTEM_PROMPT, userPrompt(userInput), SandboxSchema, 4000)
+
+export const regenerateQuiz = (concept: string, previousQuestion: string): Promise<QuizRetryData> =>
+  completeJson(QUIZ_RETRY_SYSTEM_PROMPT, quizRetryPrompt(concept, previousQuestion), QuizRetrySchema, 800)

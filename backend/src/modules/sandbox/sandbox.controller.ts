@@ -1,38 +1,27 @@
-//Controller layer, handles HTTP requests and responses for the sandbox module
-//Received HTTP request -> validate input -> call AI -> response with result
-
+// Controller layer: validate input -> call AI -> respond.
+// Express 5 forwards rejected promises to the error middleware, so thrown
+// AppError/ZodError needs no try/catch here.
 import { Request, Response } from 'express'
+import { z } from 'zod'
 import { generateSandbox, regenerateQuiz } from '../ai/ai.service'
 
-export const generate = async (req: Request, res: Response) =>{
-    try {
-        const {userInput} = req.body
+const GenerateSchema = z.object({
+  userInput: z.string().trim().min(3, 'userInput is too short').max(500, 'userInput is too long')
+})
 
-        if (!userInput || typeof userInput !== 'string') {
-            return res.status(400).json({ error: 'userInput is required' })
-        }
-        if (userInput.trim().length < 3) {
-      return res.status(400).json({ error: 'userInput is too short' })
-    }
+const RetryQuizSchema = z.object({
+  concept: z.string().trim().min(1).max(200),
+  previousQuestion: z.string().trim().min(1).max(1000)
+})
 
-        const sandbox = await generateSandbox(userInput)
-        return res.status(200).json({ sandbox })
-    } catch (error) {
-        console.error('Sandbox generation error:', error)
-        res.status(500).json({ error: 'Failed to generate sandbox', message: error instanceof Error ? error.message : 'Unknown error' })
-    }
+export const generate = async (req: Request, res: Response) => {
+  const { userInput } = GenerateSchema.parse(req.body)
+  const sandbox = await generateSandbox(userInput)
+  res.status(200).json({ sandbox })
 }
 
 export const retryQuiz = async (req: Request, res: Response) => {
-    try {
-        const { concept, previousQuestion } = req.body
-        if (!concept || !previousQuestion) {
-            return res.status(400).json({ error: 'concept and previousQuestion are required' })
-        }
-        const quiz = await regenerateQuiz(concept, previousQuestion)
-        return res.status(200).json({ quiz })
-    } catch (error) {
-        console.error('Quiz retry error:', error)
-        res.status(500).json({ error: 'Failed to generate a new question' })
-    }
+  const { concept, previousQuestion } = RetryQuizSchema.parse(req.body)
+  const quiz = await regenerateQuiz(concept, previousQuestion)
+  res.status(200).json({ quiz })
 }

@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabase'
-import { useThemeStore, type ThemeChoice } from '../../store/themeStore'
+import { getProfile, updateProfile } from '../../services/session.service'
+import { apiErrorMessage } from '../../services/api'
+import { useThemeStore, resetThemeOnLogout, type ThemeChoice } from '../../store/themeStore'
 import { useSettingsStore } from '../../store/settingsStore'
 import { useEditorSettingsStore } from '../../store/editorSettingsStore'
 import { useAppearanceStore, ACCENT_HEX, type AccentColor } from '../../store/appearanceStore'
@@ -90,19 +92,13 @@ export default function SettingsModal() {
       if (!user) return
       setEmail(user.email ?? '')
       setFullName(user.user_metadata?.full_name ?? '')
-      const { data } = await supabase.from('users').select('username').eq('auth_id', user.id).maybeSingle()
-      setUsername(data?.username ?? '')
+      const profile = await getProfile()
+      setUsername(profile.username ?? '')
     }
-    load()
-    // sync editor draft with stored values each open
-    setEditorDraft({
-      fontFamily: editorStore.fontFamily,
-      fontSize: editorStore.fontSize,
-      tabSize: editorStore.tabSize,
-      lineNumbers: editorStore.lineNumbers,
-      wordWrap: editorStore.wordWrap,
-      minimap: editorStore.minimap,
-    })
+    load().catch(() => {})
+    // The editor draft needs no sync here: AppLayout mounts this modal only
+    // while it is open, so the useState initializer above already reads the
+    // stored values on every open.
   }, [isOpen])
 
   if (!isOpen) return null
@@ -112,13 +108,11 @@ export default function SettingsModal() {
     setIsSaving(true)
     setSaveMsg(null)
     try {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) throw new Error()
-      await supabase.auth.updateUser({ data: { full_name: fullName } })
-      await supabase.from('users').update({ username }).eq('auth_id', user.id)
+      await updateProfile({ username, fullName })
       setSaveMsg('Changes saved.')
-    } catch {
-      setSaveMsg('Failed to save. Please try again.')
+    } catch (err) {
+      // Surfaces "That username is already taken." instead of a blanket failure.
+      setSaveMsg(apiErrorMessage(err, 'Failed to save. Please try again.'))
     } finally {
       setIsSaving(false)
     }
@@ -162,6 +156,7 @@ export default function SettingsModal() {
   const handleDeleteAccount = async () => {
     if (!window.confirm('Delete your account permanently? All sessions and data will be lost. This cannot be undone.')) return
     await supabase.auth.signOut()
+    resetThemeOnLogout()
     close()
     window.location.href = '/signin'
   }
@@ -209,7 +204,7 @@ export default function SettingsModal() {
                 </button>
               ))}
               <button
-                onClick={async () => { await supabase.auth.signOut(); close(); window.location.href = '/signin' }}
+                onClick={async () => { await supabase.auth.signOut(); resetThemeOnLogout(); close(); window.location.href = '/signin' }}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs whitespace-nowrap text-red-400 hover:bg-red-500/10 transition flex-shrink-0"
               >
                 <LogOut size={14} /> Sign out
@@ -237,7 +232,7 @@ export default function SettingsModal() {
               ))}
             </nav>
             <button
-              onClick={async () => { await supabase.auth.signOut(); close(); window.location.href = '/signin' }}
+              onClick={async () => { await supabase.auth.signOut(); resetThemeOnLogout(); close(); window.location.href = '/signin' }}
               className="flex items-center gap-2 px-2.5 py-2 rounded-lg text-sm text-red-400 hover:bg-red-500/10 transition mt-2"
             >
               <LogOut size={15} /> Sign out

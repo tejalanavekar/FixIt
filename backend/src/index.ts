@@ -1,46 +1,25 @@
-//main server entry point
-import express from 'express'
-import cors from 'cors'
+// Main server entry point: process concerns only, the app lives in app.ts.
+import { app } from './app'
 import { env } from './config/env'
-import { supabase } from './config/db'
-import sandboxRoutes from './modules/sandbox/sandbox.routes'
-import sessionsRoutes from './modules/sessions/sessions.routes'
 
-const app = express()
-app.use(cors(
-    {
-        origin: env.corsOrigin,
-        credentials : true
-    }
-))
-app.use(express.json()) 
-
-app.use('/api/sandbox', sandboxRoutes)
-app.use('/api/sessions', sessionsRoutes)
-
-app.get('/api/health', async (req, res) => {
-  try {
-    const { data, error } = await supabase
-      .from('users')
-      .select('count')
-      .limit(1)
-
-    if (error) throw error
-
-    res.json({
-      status: 'ok',
-      message: 'Backend is running',
-      database: 'connected'
-    })
-  } catch (error) {
-    res.status(500).json({
-      status: 'error',
-      message: 'Database connection failed',
-      database: 'disconnected'
-    })
-  }
+const server = app.listen(env.port, () => {
+  console.log(`Server running on port ${env.port} (${env.nodeEnv})`)
 })
 
-app.listen(env.port, () => {
-  console.log(`Server running on port ${env.port}`)
+// Finish in-flight requests before the platform kills the container on deploy.
+const shutdown = (signal: string) => {
+  console.log(`${signal} received, shutting down`)
+  server.close(() => process.exit(0))
+  setTimeout(() => process.exit(1), 10_000).unref()
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM'))
+process.on('SIGINT', () => shutdown('SIGINT'))
+
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled rejection:', reason)
+})
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught exception:', err)
+  shutdown('uncaughtException')
 })

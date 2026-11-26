@@ -1,4 +1,5 @@
 import { supabase } from '../../config/db'
+import { AppError } from '../../middleware/error.middleware'
 
 interface SandboxPayload {
   concept: string
@@ -24,6 +25,20 @@ interface SandboxPayload {
 function firstSandbox<T>(row: { sandboxes: T | T[] | null }): T | null {
   if (Array.isArray(row.sandboxes)) return row.sandboxes[0] ?? null
   return row.sandboxes ?? null
+}
+
+// The service-role key bypasses RLS, so every session-scoped write must prove
+// the caller owns the session before it touches sandboxes or attempts.
+async function assertOwnsSession(sessionId: string, dbUserId: string) {
+  const { data, error } = await supabase
+    .from('learning_sessions')
+    .select('id')
+    .eq('id', sessionId)
+    .eq('user_id', dbUserId)
+    .maybeSingle()
+
+  if (error) throw error
+  if (!data) throw new AppError(404, 'Session not found')
 }
 
 export const createSession = async (dbUserId: string, title: string, userInput: string, sandbox: SandboxPayload) => {
@@ -91,12 +106,13 @@ export const getSessionDetail = async (sessionId: string, dbUserId: string) => {
     .select('*, sandboxes(*)')
     .eq('id', sessionId)
     .eq('user_id', dbUserId)
-    .single()
+    .maybeSingle()
 
   if (error) throw error
+  if (!data) throw new AppError(404, 'Session not found')
 
   const sandbox = firstSandbox<Record<string, any>>(data)
-  if (!sandbox) throw new Error('Session has no sandbox')
+  if (!sandbox) throw new AppError(404, 'Session has no sandbox')
 
   return { session: data, sandbox }
 }
@@ -117,13 +133,16 @@ export const updateSessionMeta = async (
     .eq('id', sessionId)
     .eq('user_id', dbUserId)
     .select()
-    .single()
+    .maybeSingle()
 
   if (error) throw error
+  if (!data) throw new AppError(404, 'Session not found')
   return data
 }
 
 export const deleteSession = async (sessionId: string, dbUserId: string) => {
+  await assertOwnsSession(sessionId, dbUserId)
+
   const { data: sandboxRow } = await supabase
     .from('sandboxes')
     .select('id')
@@ -146,6 +165,7 @@ export const deleteSession = async (sessionId: string, dbUserId: string) => {
 
 export const updateSandbox = async (
   sessionId: string,
+  dbUserId: string,
   updates: {
     quizQuestion?: string
     quizOptions?: string[]
@@ -155,6 +175,8 @@ export const updateSandbox = async (
     progress?: number
   }
 ) => {
+  await assertOwnsSession(sessionId, dbUserId)
+
   const payload: Record<string, unknown> = {}
   if (updates.quizQuestion !== undefined) payload.quiz_question = updates.quizQuestion
   if (updates.quizOptions !== undefined) payload.quiz_options = updates.quizOptions
@@ -168,20 +190,24 @@ export const updateSandbox = async (
     .update(payload)
     .eq('session_id', sessionId)
     .select()
-    .single()
+    .maybeSingle()
 
   if (error) throw error
+  if (!data) throw new AppError(404, 'Session has no sandbox')
   return data
 }
 
-export const recordAttempt = async (sessionId: string, submittedCode: string, isCorrect: boolean) => {
+export const recordAttempt = async (sessionId: string, dbUserId: string, submittedCode: string, isCorrect: boolean) => {
+  await assertOwnsSession(sessionId, dbUserId)
+
   const { data: sandboxRow, error: findError } = await supabase
     .from('sandboxes')
     .select('id')
     .eq('session_id', sessionId)
-    .single()
+    .maybeSingle()
 
   if (findError) throw findError
+  if (!sandboxRow) throw new AppError(404, 'Session has no sandbox')
 
   const { error } = await supabase.from('attempts').insert({
     sandbox_id: sandboxRow.id,

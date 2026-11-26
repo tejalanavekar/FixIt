@@ -35,22 +35,9 @@ export default function SignUpPage() {
             return
         }
 
-        if (data.user) {
-    const { error: profileError } = await supabase
-      .from('users')
-      .insert({
-        auth_id: data.user.id,
-        username: name,
-        email: email
-      })
-
-    if (profileError) {
-      console.error('Profile insert error:', profileError)
-      setError('Account created but profile save failed: ' + profileError.message)
-      setIsLoading(false)
-      return
-    }
-  }
+        // The profile row is created server-side on the first authenticated API
+        // call (see backend auth middleware), using the username in metadata
+        // above. The browser cannot write to `users`: row level security blocks it.
 
         if (data.session) {
   navigate('/home')
