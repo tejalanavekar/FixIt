@@ -223,11 +223,11 @@ export const recordAttempt = async (sessionId: string, dbUserId: string, submitt
 // taxonomy — good enough until product wants real category mapping.
 export const getProfileStats = async (dbUserId: string, authId: string) => {
   const { data: authUser } = await supabase.auth.admin.getUserById(authId)
-  const { data: profile } = await supabase.from('users').select('username').eq('id', dbUserId).maybeSingle()
+  const { data: profile } = await supabase.from('users').select('username, avatar_url').eq('id', dbUserId).maybeSingle()
 
   const { data: sessions, error } = await supabase
     .from('learning_sessions')
-    .select('id, title, status, created_at, sandboxes(concept, language, progress)')
+    .select('id, title, status, created_at, bookmarked, sandboxes(id, concept, language, progress, is_solved)')
     .eq('user_id', dbUserId)
     .order('created_at', { ascending: false })
 
@@ -235,13 +235,31 @@ export const getProfileStats = async (dbUserId: string, authId: string) => {
 
   const rows = (sessions ?? []).map((row) => ({
     ...row,
-    sandbox: firstSandbox<{ concept: string; language: string; progress: number }>(row)
+    sandbox: firstSandbox<{ id: string; concept: string; language: string; progress: number; is_solved: boolean }>(row)
   }))
 
   const totalSessions = rows.length
   const conceptsLearned = new Set(
     rows.filter((r) => r.sandbox?.progress === 100 && r.sandbox?.concept).map((r) => r.sandbox!.concept)
   ).size
+  const bookmarkedCount = rows.filter((r) => r.bookmarked).length
+  const solvedCount = rows.filter((r) => r.sandbox?.is_solved).length
+
+  const sandboxIds = rows.map((r) => r.sandbox?.id).filter((id): id is string => !!id)
+  let attemptsCount = 0
+  let quizAccuracy: number | null = null
+  if (sandboxIds.length > 0) {
+    const { data: attempts, error: attemptsError } = await supabase
+      .from('attempts')
+      .select('feedback')
+      .in('sandbox_id', sandboxIds)
+    if (attemptsError) throw attemptsError
+    attemptsCount = attempts?.length ?? 0
+    if (attemptsCount > 0) {
+      const correct = attempts!.filter((a) => (a.feedback as { isCorrect?: boolean } | null)?.isCorrect).length
+      quizAccuracy = Math.round((correct / attemptsCount) * 100)
+    }
+  }
 
   // progress (25/50/75/100) tracks how far each individual session got;
   // a topic's bar shows the average completion across its sessions.
@@ -270,10 +288,15 @@ export const getProfileStats = async (dbUserId: string, authId: string) => {
   return {
     username: profile?.username ?? null,
     email: authUser?.user?.email ?? null,
+    avatarUrl: profile?.avatar_url ?? null,
     memberSince: authUser?.user?.created_at ?? null,
     totalSessions,
     conceptsLearned,
     streakDays,
+    bookmarkedCount,
+    solvedCount,
+    attemptsCount,
+    quizAccuracy,
     topTopics,
     recentSessions: rows.slice(0, 6).map((r) => ({
       id: r.id,
@@ -282,4 +305,73 @@ export const getProfileStats = async (dbUserId: string, authId: string) => {
       language: r.sandbox?.language ?? null
     }))
   }
+}
+
+// A session can be worked on across multiple days, so "what happened on this day" is the
+// union of sessions created that day and attempts submitted that day, not just the former.
+export const getDayActivity = async (dbUserId: string, dateStr: string) => {
+  const dayStart = new Date(`${dateStr}T00:00:00.000Z`)
+  if (Number.isNaN(dayStart.getTime())) throw new AppError(400, 'Invalid date')
+  const dayEnd = new Date(dayStart)
+  dayEnd.setUTCDate(dayEnd.getUTCDate() + 1)
+
+  const { data: sessions, error } = await supabase
+    .from('learning_sessions')
+    .select('id, title, created_at, sandboxes(id, concept, language, is_solved)')
+    .eq('user_id', dbUserId)
+
+  if (error) throw error
+
+  const rows = (sessions ?? []).map((row) => ({
+    ...row,
+    sandbox: firstSandbox<{ id: string; concept: string; language: string; is_solved: boolean }>(row)
+  }))
+
+  const sandboxIdToSessionId = new Map<string, string>(
+    rows.filter((r) => !!r.sandbox?.id).map((r) => [r.sandbox!.id, r.id] as [string, string])
+  )
+  const sandboxIds = [...sandboxIdToSessionId.keys()]
+
+  let dayAttempts: { sessionId: string; createdAt: string; isCorrect: boolean; score: number }[] = []
+  if (sandboxIds.length > 0) {
+    const { data: attempts, error: attemptsError } = await supabase
+      .from('attempts')
+      .select('sandbox_id, created_at, feedback, score')
+      .in('sandbox_id', sandboxIds)
+      .gte('created_at', dayStart.toISOString())
+      .lt('created_at', dayEnd.toISOString())
+    if (attemptsError) throw attemptsError
+    dayAttempts = (attempts ?? [])
+      .map((a) => ({
+        sessionId: sandboxIdToSessionId.get(a.sandbox_id),
+        createdAt: a.created_at,
+        isCorrect: !!(a.feedback as { isCorrect?: boolean } | null)?.isCorrect,
+        score: a.score as number
+      }))
+      .filter((a): a is { sessionId: string; createdAt: string; isCorrect: boolean; score: number } => !!a.sessionId)
+  }
+
+  const sessionsCreatedThatDay = new Set(
+    rows.filter((r) => { const d = new Date(r.created_at); return d >= dayStart && d < dayEnd }).map((r) => r.id)
+  )
+  const sessionIdsWithAttempts = new Set(dayAttempts.map((a) => a.sessionId))
+  const sessionIdsInvolved = new Set([...sessionsCreatedThatDay, ...sessionIdsWithAttempts])
+
+  const sessionsForDay = rows
+    .filter((r) => sessionIdsInvolved.has(r.id))
+    .map((r) => ({
+      id: r.id,
+      title: r.title,
+      language: r.sandbox?.language ?? null,
+      concept: r.sandbox?.concept ?? null,
+      isSolved: r.sandbox?.is_solved ?? false,
+      createdThisDay: sessionsCreatedThatDay.has(r.id),
+      attempts: dayAttempts
+        .filter((a) => a.sessionId === r.id)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        .map((a) => ({ createdAt: a.createdAt, isCorrect: a.isCorrect, score: a.score }))
+    }))
+    .sort((a, b) => (a.title ?? '').localeCompare(b.title ?? ''))
+
+  return { date: dateStr, sessions: sessionsForDay }
 }

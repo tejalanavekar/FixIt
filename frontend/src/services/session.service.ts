@@ -39,10 +39,16 @@ export interface SandboxRow {
 export interface ProfileStats {
   username: string | null
   email: string | null
+  avatarUrl: string | null
   memberSince: string | null
   totalSessions: number
   conceptsLearned: number
   streakDays: number
+  bookmarkedCount: number
+  solvedCount: number
+  attemptsCount: number
+  // null until at least one quiz attempt exists.
+  quizAccuracy: number | null
   topTopics: { name: string; count: number; avgProgress: number }[]
   recentSessions: { id: string; title: string; created_at: string; language: string | null }[]
 }
@@ -92,17 +98,45 @@ export const submitAttempt = async (sessionId: string, submittedCode: string, is
 
 // Profile reads/writes go through the API because row level security blocks the
 // browser's anon key from the `users` table.
-export const getProfile = async (): Promise<{ username: string | null; email: string | null }> => {
+export const getProfile = async (): Promise<{ username: string | null; email: string | null; avatarUrl: string | null }> => {
   const response = await apiClient.get('/api/me')
   return response.data
 }
 
-export const updateProfile = async (updates: { username?: string; fullName?: string }): Promise<void> => {
+export const updateProfile = async (updates: { username?: string; fullName?: string; avatarUrl?: string }): Promise<void> => {
   await apiClient.patch('/api/me', updates)
+}
+
+// Hard delete — every session, sandbox, attempt and the auth account itself.
+// There is no undo.
+export const deleteAccount = async (): Promise<void> => {
+  await apiClient.delete('/api/me')
 }
 
 export const getProfileStats = async (): Promise<ProfileStats> => {
   const response = await apiClient.get('/api/sessions/stats')
+  return response.data
+}
+
+export interface DayActivitySession {
+  id: string
+  title: string
+  language: string | null
+  concept: string | null
+  isSolved: boolean
+  createdThisDay: boolean
+  attempts: { createdAt: string; isCorrect: boolean; score: number }[]
+}
+
+export interface DayActivity {
+  date: string
+  sessions: DayActivitySession[]
+}
+
+// date must be YYYY-MM-DD in the viewer's local timezone; the backend treats it as a UTC day,
+// so a session logged late at night can show up on the adjacent day for someone far from UTC.
+export const getDayActivity = async (date: string): Promise<DayActivity> => {
+  const response = await apiClient.get(`/api/sessions/activity/${date}`)
   return response.data
 }
 

@@ -20,24 +20,20 @@ const THEME_OPTIONS: { value: ThemeChoice; label: string; icon: LucideIcon }[] =
 function groupSessions(sessions: SessionRow[]) {
   const today = new Date()
   today.setHours(0, 0, 0, 0)
-  const yesterday = new Date(today)
-  yesterday.setDate(yesterday.getDate() - 1)
   const weekAgo = new Date(today)
   weekAgo.setDate(weekAgo.getDate() - 7)
 
-  const groups: { today: SessionRow[]; yesterday: SessionRow[]; thisWeek: SessionRow[]; older: SessionRow[] } = {
+  const groups: { today: SessionRow[]; pastWeek: SessionRow[]; earlier: SessionRow[] } = {
     today: [],
-    yesterday: [],
-    thisWeek: [],
-    older: []
+    pastWeek: [],
+    earlier: []
   }
 
   for (const s of sessions) {
     const created = new Date(s.created_at)
     if (created >= today) groups.today.push(s)
-    else if (created >= yesterday) groups.yesterday.push(s)
-    else if (created >= weekAgo) groups.thisWeek.push(s)
-    else groups.older.push(s)
+    else if (created >= weekAgo) groups.pastWeek.push(s)
+    else groups.earlier.push(s)
   }
   return groups
 }
@@ -132,8 +128,12 @@ export default function Sidebar() {
     }
   }
 
-  const groups = groupSessions(sessions)
-  const bookmarks = sessions.filter((s) => s.bookmarked)
+  // Pinned sessions get their own section up top and are left out of the
+  // time-based groups below, so each session renders exactly once — a
+  // session appearing in two groups at once was why the row menu (which is
+  // keyed only by session id) used to pop open twice for pinned rows.
+  const pinned = sessions.filter((s) => s.bookmarked)
+  const groups = groupSessions(sessions.filter((s) => !s.bookmarked))
 
   const renderSessionGroup = (label: string, rows: SessionRow[]) => {
     if (rows.length === 0) return null
@@ -244,11 +244,10 @@ export default function Sidebar() {
 
       {/* Session History List — scrolls independently of the footer below */}
       <div className="flex-1 overflow-y-auto px-3 py-2 scrollbar-hover">
+        {renderSessionGroup('Pinned', pinned)}
         {renderSessionGroup('Today', groups.today)}
-        {renderSessionGroup('Yesterday', groups.yesterday)}
-        {renderSessionGroup('This Week', groups.thisWeek)}
-        {renderSessionGroup('Older', groups.older)}
-        {bookmarks.length > 0 && renderSessionGroup('Bookmarks', bookmarks)}
+        {renderSessionGroup('Past Week', groups.pastWeek)}
+        {renderSessionGroup('Earlier', groups.earlier)}
       </div>
 
       {/* Footer — fixed at the bottom, never scrolls with the session list */}

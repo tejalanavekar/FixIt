@@ -100,3 +100,11 @@ export const stats = async (req: AuthedRequest, res: Response) => {
   const profile = await sessionsService.getProfileStats(req.user!.dbId, req.user!.authId)
   res.json(profile)
 }
+
+const DateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date')
+
+export const dayActivity = async (req: AuthedRequest, res: Response) => {
+  const date = DateSchema.parse(req.params.date)
+  const result = await sessionsService.getDayActivity(req.user!.dbId, date)
+  res.json(result)
+}
