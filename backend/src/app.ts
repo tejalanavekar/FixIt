@@ -9,6 +9,7 @@ import sandboxRoutes from './modules/sandbox/sandbox.routes'
 import sessionsRoutes from './modules/sessions/sessions.routes'
 import profileRoutes from './modules/profile/profile.routes'
 import { errorHandler, notFound } from './middleware/error.middleware'
+import { sharedStore } from './lib/rateLimitStore'
 
 export const app = express()
 
@@ -27,6 +28,12 @@ app.use(
 // Sandbox payloads carry generated code; 256kb is generous and caps abuse.
 app.use(express.json({ limit: '256kb' }))
 
+if (env.isProduction && !env.redisUrl) {
+  console.warn(
+    'REDIS_URL is not set: rate limits are counted per process. Running more than one instance multiplies the effective cap.'
+  )
+}
+
 // Global floor on request volume per IP.
 app.use(
   rateLimit({
@@ -34,6 +41,10 @@ app.use(
     limit: 120,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
+    store: sharedStore('rl:global:'),
+    // A Redis blip would otherwise 500 every request; fail open so rate
+    // limiting degrades instead of taking the whole API down with it.
+    passOnStoreError: true,
     message: { error: 'Too many requests, slow down' }
   })
 )

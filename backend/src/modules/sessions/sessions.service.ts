@@ -27,6 +27,25 @@ function firstSandbox<T>(row: { sandboxes: T | T[] | null }): T | null {
   return row.sandboxes ?? null
 }
 
+const toUTCDateKey = (d: Date) => d.toISOString().slice(0, 10)
+
+// Was Date#toDateString(), which keys days by the server's local timezone.
+// getDayActivity already treats a "day" as a UTC boundary; a host whose local
+// zone isn't UTC made the two disagree, and in production (containers default
+// to UTC) a user west of UTC could see their streak break hours before their
+// own midnight. Keying by the UTC calendar day instead makes this deterministic
+// and matches getDayActivity.
+export function computeStreakDays(createdAts: string[], now: Date = new Date()): number {
+  const sessionDates = new Set(createdAts.map((c) => toUTCDateKey(new Date(c))))
+  let streakDays = 0
+  const cursor = new Date(now)
+  while (sessionDates.has(toUTCDateKey(cursor))) {
+    streakDays++
+    cursor.setUTCDate(cursor.getUTCDate() - 1)
+  }
+  return streakDays
+}
+
 // The service-role key bypasses RLS, so every session-scoped write must prove
 // the caller owns the session before it touches sandboxes or attempts.
 async function assertOwnsSession(sessionId: string, dbUserId: string) {
@@ -277,13 +296,7 @@ export const getProfileStats = async (dbUserId: string, authId: string) => {
     .slice(0, 5)
     .map(([name, { count, totalProgress }]) => ({ name, count, avgProgress: Math.round(totalProgress / count) }))
 
-  const sessionDates = new Set(rows.map((r) => new Date(r.created_at).toDateString()))
-  let streakDays = 0
-  const cursor = new Date()
-  while (sessionDates.has(cursor.toDateString())) {
-    streakDays++
-    cursor.setDate(cursor.getDate() - 1)
-  }
+  const streakDays = computeStreakDays(rows.map((r) => r.created_at))
 
   return {
     username: profile?.username ?? null,

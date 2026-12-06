@@ -21,7 +21,10 @@ const EnvSchema = z.object({
   // Comma-separated list so staging and production origins can share one deploy.
   CORS_ORIGIN: z.string().min(1).default('http://localhost:5173'),
   AI_RATE_LIMIT_PER_HOUR: z.coerce.number().int().positive().default(30),
-  AI_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000)
+  AI_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
+  // Optional: without it, rate limits are counted per process, so running more
+  // than one instance multiplies the effective cap by the instance count.
+  REDIS_URL: z.string().url().optional()
 })
 
 const parsed = EnvSchema.safeParse(process.env)
@@ -44,5 +47,6 @@ export const env = {
   groqModel: raw.GROQ_MODEL,
   corsOrigins: raw.CORS_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean),
   aiRateLimitPerHour: raw.AI_RATE_LIMIT_PER_HOUR,
-  aiTimeoutMs: raw.AI_TIMEOUT_MS
+  aiTimeoutMs: raw.AI_TIMEOUT_MS,
+  redisUrl: raw.REDIS_URL
 }

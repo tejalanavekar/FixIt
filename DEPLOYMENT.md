@@ -33,6 +33,7 @@ Environment variables — see `backend/.env.example`:
 | `GROQ_MODEL` | Defaults to `openai/gpt-oss-120b` |
 | `CORS_ORIGIN` | Comma-separated frontend origins, e.g. `https://fixit.app` |
 | `AI_RATE_LIMIT_PER_HOUR` | Per-user generation cap, default 30 |
+| `REDIS_URL` | Optional. Without it, rate limits reset per process — running N instances multiplies the effective cap by N. Set this before scaling past one instance (Render, Railway, Upstash all have a one-click add-on). A Redis outage fails open (rate limiting is skipped, not a 500). |
 
 Probes: `GET /api/health` (liveness, no dependencies) and
 `GET /api/health/ready` (checks Supabase, returns 503 when it is down). Point

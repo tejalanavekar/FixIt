@@ -4,14 +4,15 @@
 import { Request, Response } from 'express'
 import { z } from 'zod'
 import { generateSandbox, regenerateQuiz } from '../ai/ai.service'
+import { safeText } from '../../lib/validation'
 
 const GenerateSchema = z.object({
-  userInput: z.string().trim().min(3, 'userInput is too short').max(500, 'userInput is too long')
+  userInput: safeText(3, 500, 'userInput must be 3-500 characters')
 })
 
 const RetryQuizSchema = z.object({
-  concept: z.string().trim().min(1).max(200),
-  previousQuestion: z.string().trim().min(1).max(1000)
+  concept: safeText(1, 200),
+  previousQuestion: safeText(1, 1000)
 })
 
 export const generate = async (req: Request, res: Response) => {
