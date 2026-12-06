@@ -24,7 +24,9 @@ const EnvSchema = z.object({
   AI_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
   // Optional: without it, rate limits are counted per process, so running more
   // than one instance multiplies the effective cap by the instance count.
-  REDIS_URL: z.string().url().optional()
+  REDIS_URL: z.string().url().optional(),
+  // Optional: unset means Sentry stays off (sentry.ts no-ops), not an error.
+  SENTRY_DSN: z.string().url().optional()
 })
 
 const parsed = EnvSchema.safeParse(process.env)
@@ -48,5 +50,6 @@ export const env = {
   corsOrigins: raw.CORS_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean),
   aiRateLimitPerHour: raw.AI_RATE_LIMIT_PER_HOUR,
   aiTimeoutMs: raw.AI_TIMEOUT_MS,
-  redisUrl: raw.REDIS_URL
+  redisUrl: raw.REDIS_URL,
+  sentryDsn: raw.SENTRY_DSN
 }

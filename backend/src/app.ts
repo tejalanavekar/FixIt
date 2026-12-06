@@ -1,4 +1,6 @@
 // Express app with no listener, so tests can mount it with supertest.
+// Imported first so Sentry.init() runs before anything else is wired up.
+import { Sentry, sentryEnabled } from './config/sentry'
 import express from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
@@ -70,4 +72,5 @@ app.use('/api/sessions', sessionsRoutes)
 app.use('/api/me', profileRoutes)
 
 app.use(notFound)
+if (sentryEnabled) Sentry.setupExpressErrorHandler(app)
 app.use(errorHandler)

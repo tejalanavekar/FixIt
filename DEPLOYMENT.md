@@ -34,6 +34,7 @@ Environment variables — see `backend/.env.example`:
 | `CORS_ORIGIN` | Comma-separated frontend origins, e.g. `https://fixit.app` |
 | `AI_RATE_LIMIT_PER_HOUR` | Per-user generation cap, default 30 |
 | `REDIS_URL` | Optional. Without it, rate limits reset per process — running N instances multiplies the effective cap by N. Set this before scaling past one instance (Render, Railway, Upstash all have a one-click add-on). A Redis outage fails open (rate limiting is skipped, not a 500). |
+| `SENTRY_DSN` | Optional. Without it, errors are logged to the console only. sentry.io → New Project → Node/Express. |
 
 Probes: `GET /api/health` (liveness, no dependencies) and
 `GET /api/health/ready` (checks Supabase, returns 503 when it is down). Point
@@ -48,7 +49,9 @@ cache headers for Vercel; on Netlify add `public/_redirects` with
 that rewrite, reloading `/playground` returns 404.
 
 Build-time variables (public, baked into the bundle):
-`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_URL`.
+`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_API_URL`, and optionally
+`VITE_SENTRY_DSN` (sentry.io → New Project → React; a separate DSN from the
+backend's).
 
 Set `VITE_API_URL` to the backend's public URL, and add that frontend origin to
 the backend's `CORS_ORIGIN`.
@@ -77,7 +80,5 @@ lists what your key can still call.
 
 ## 6. Not covered yet
 
-- No error tracking or metrics (Sentry, OpenTelemetry) are wired up.
-- Rate limits are per process and in memory: with more than one instance the
-  effective cap is the limit times the instance count. Move to a Redis store
-  when you scale out.
+- No metrics/tracing beyond Sentry's own (OpenTelemetry) are wired up.
+- Branch protection and the CI workflow's `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY`/`VITE_API_URL` repo variables need to be set once in GitHub settings (see the CI workflow file for exact names).

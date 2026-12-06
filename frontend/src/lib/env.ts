@@ -11,5 +11,7 @@ export const env = {
   supabaseUrl: required('VITE_SUPABASE_URL', import.meta.env.VITE_SUPABASE_URL),
   supabaseAnonKey: required('VITE_SUPABASE_ANON_KEY', import.meta.env.VITE_SUPABASE_ANON_KEY),
   // Same-origin by default so a reverse-proxied deploy needs no extra config.
-  apiUrl: (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
+  apiUrl: (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, ''),
+  // Optional: unset means Sentry stays off, not an error.
+  sentryDsn: import.meta.env.VITE_SENTRY_DSN as string | undefined
 }

@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { Sentry, sentryEnabled } from '../lib/sentry'
 
 // Without this, one render-time exception blanks the whole page in production.
 export class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
@@ -10,6 +11,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { hasError
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('Unhandled render error:', error, info.componentStack)
+    if (sentryEnabled) Sentry.captureException(error, { extra: { componentStack: info.componentStack } })
   }
 
   render() {

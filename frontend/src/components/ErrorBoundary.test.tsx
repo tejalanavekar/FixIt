@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { ErrorBoundary } from './ErrorBoundary'
+
+const captureException = vi.fn()
+vi.mock('../lib/sentry', () => ({ Sentry: { captureException }, sentryEnabled: true }))
+
+const { ErrorBoundary } = await import('./ErrorBoundary')
 
 const Boom = () => {
   throw new Error('render failed')
@@ -25,5 +29,16 @@ describe('ErrorBoundary', () => {
     )
     expect(screen.getByText('Something broke')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
+  })
+
+  it('reports the caught error to Sentry when enabled', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    captureException.mockClear()
+    render(
+      <ErrorBoundary>
+        <Boom />
+      </ErrorBoundary>
+    )
+    expect(captureException).toHaveBeenCalledWith(expect.any(Error), expect.anything())
   })
 })
