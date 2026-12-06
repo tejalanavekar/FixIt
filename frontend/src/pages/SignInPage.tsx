@@ -36,7 +36,7 @@ export default function SignInPage() {
         await supabase.auth.signInWithOAuth({
             provider: 'github',
             options: {
-                redirectTo: 'http://localhost:5173/home'
+                redirectTo: `${window.location.origin}/home`
             }
         })
 
@@ -46,7 +46,7 @@ export default function SignInPage() {
         await supabase.auth.signInWithOAuth({
             provider: 'google',
             options: {
-                redirectTo: 'http://localhost:5173/home'
+                redirectTo: `${window.location.origin}/home`
             }
         })
     }
