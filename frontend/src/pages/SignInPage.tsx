@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useNavigate, Link } from 'react-router-dom'
 import SignInBugDemo from '../components/debugger/SignInBugDemo'
+import fixitLogo from '../assets/fixit-logo.png'
 
 export default function SignInPage() {
     const navigate = useNavigate()
@@ -58,10 +59,8 @@ export default function SignInPage() {
         {/* Hero: logo, bug demo, pitch */}
         <div className="rise-in" style={{ ['--i' as string]: 0 }}>
           <div className="flex items-center gap-2 mb-6">
-            <div className="w-10 h-10 bg-ink rounded-lg flex items-center justify-center">
-              <span className="text-canvas text-xl">⚑</span>
-            </div>
-            <span className="text-ink text-2xl font-semibold font-display">FixIt</span>
+            <img src={fixitLogo} alt="" className="w-10 h-10 rounded-lg" />
+            <span className="text-ink text-2xl font-semibold font-display">Fix<span style={{ color: '#7e14ff' }}>It</span></span>
           </div>
 
           <SignInBugDemo />

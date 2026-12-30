@@ -10,6 +10,7 @@ import { confirmLeaveIfUnsaved } from '../../store/unsavedWorkStore'
 import { updateSession, deleteSession, type SessionRow } from '../../services/session.service'
 import { User, Settings, LogOut, Pin, Pencil, Trash2, Sun, Moon, Monitor, PanelLeftClose, Plus, MoreHorizontal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import fixitLogo from '../../assets/fixit-logo.png'
 
 const THEME_OPTIONS: { value: ThemeChoice; label: string; icon: LucideIcon }[] = [
   { value: 'light', label: 'Light', icon: Sun },
@@ -215,12 +216,13 @@ export default function Sidebar() {
 
       {/* Logo */}
       <div className="px-4 pt-4 pb-2 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 bg-ink rounded-lg flex items-center justify-center">
-            <span className="text-canvas text-sm">⚡</span>
-          </div>
-          <span className="font-semibold text-ink font-display">FixIt</span>
-        </div>
+        <button
+          onClick={() => navigate('/home')}
+          className="flex items-center gap-2"
+        >
+          <img src={fixitLogo} alt="" className="w-8 h-8 rounded-lg" />
+          <span className="font-semibold text-ink font-display">Fix<span style={{ color: '#7e14ff' }}>It</span></span>
+        </button>
 
         <button
           onClick={toggleSidebar}

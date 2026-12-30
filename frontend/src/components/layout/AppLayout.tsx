@@ -1,16 +1,19 @@
 import { useEffect, useRef } from 'react'
+import { useNavigate } from 'react-router-dom'
 import Sidebar from '../layout/Sidebar'
 import MiniSidebar from './MiniSidebar'
 import SettingsModal from './SettingsModal'
 import { useSidebarStore } from '../../store/sideBarStore'
 import { useSettingsStore } from '../../store/settingsStore'
 import { Menu } from 'lucide-react'
+import fixitLogo from '../../assets/fixit-logo.png'
 
 interface AppLayoutProps {
   children: React.ReactNode
 }
 
 export default function AppLayout({ children }: AppLayoutProps) {
+  const navigate = useNavigate()
   const isSettingsOpen = useSettingsStore((s) => s.isOpen)
   const { isSidebarOpen, toggleSidebar, closeSidebar } = useSidebarStore()
   // The store's initial value only reflects the width at first app load —
@@ -63,12 +66,10 @@ export default function AppLayout({ children }: AppLayoutProps) {
           >
             <Menu size={20} />
           </button>
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 bg-ink rounded flex items-center justify-center">
-              <span className="text-canvas text-xs">⚡</span>
-            </div>
-            <span className="font-semibold text-sm text-ink font-display">FixIt</span>
-          </div>
+          <button onClick={() => navigate('/home')} className="flex items-center gap-2">
+            <img src={fixitLogo} alt="" className="w-6 h-6 rounded" />
+            <span className="font-semibold text-sm text-ink font-display">Fix<span style={{ color: '#7e14ff' }}>It</span></span>
+          </button>
         </div>
 
         <div className="flex-1 overflow-y-auto">
