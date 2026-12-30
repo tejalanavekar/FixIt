@@ -240,15 +240,15 @@ export const recordAttempt = async (sessionId: string, dbUserId: string, submitt
 
 // ponytail: "top topics" buckets by the concept field rather than a curated category
 // taxonomy — good enough until product wants real category mapping.
-export const getProfileStats = async (dbUserId: string, authId: string) => {
-  const { data: authUser } = await supabase.auth.admin.getUserById(authId)
-  const { data: profile } = await supabase.from('users').select('username, avatar_url').eq('id', dbUserId).maybeSingle()
-
-  const { data: sessions, error } = await supabase
-    .from('learning_sessions')
-    .select('id, title, status, created_at, bookmarked, sandboxes(id, concept, language, progress, is_solved)')
-    .eq('user_id', dbUserId)
-    .order('created_at', { ascending: false })
+export const getProfileStats = async (dbUserId: string, email: string | undefined) => {
+  const [{ data: profile }, { data: sessions, error }] = await Promise.all([
+    supabase.from('users').select('username, avatar_url, created_at').eq('id', dbUserId).maybeSingle(),
+    supabase
+      .from('learning_sessions')
+      .select('id, title, status, created_at, bookmarked, sandboxes(id, concept, language, progress, is_solved)')
+      .eq('user_id', dbUserId)
+      .order('created_at', { ascending: false })
+  ])
 
   if (error) throw error
 
@@ -300,9 +300,9 @@ export const getProfileStats = async (dbUserId: string, authId: string) => {
 
   return {
     username: profile?.username ?? null,
-    email: authUser?.user?.email ?? null,
+    email: email ?? null,
     avatarUrl: profile?.avatar_url ?? null,
-    memberSince: authUser?.user?.created_at ?? null,
+    memberSince: profile?.created_at ?? null,
     totalSessions,
     conceptsLearned,
     streakDays,

@@ -293,6 +293,9 @@ useEffect(() => {
       if (correct) {
         updateSession(sessionId, { status: 'completed' }).catch(() => {})
         persistSandbox(sessionId, { isSolved: true, progress: 100 }).catch(() => {})
+        // The sidebar/profile activity board reads the cached sessions list, which
+        // otherwise never learns this session got solved until a full reload.
+        setSessions((prev) => prev.map((row) => (row.id === sessionId ? { ...row, is_solved: true } : row)))
       } else {
         persistSandbox(sessionId, { progress: 75 }).catch(() => {})
       }

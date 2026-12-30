@@ -97,7 +97,7 @@ export const submitAttempt = async (req: AuthedRequest, res: Response) => {
 }
 
 export const stats = async (req: AuthedRequest, res: Response) => {
-  const profile = await sessionsService.getProfileStats(req.user!.dbId, req.user!.authId)
+  const profile = await sessionsService.getProfileStats(req.user!.dbId, req.user!.email)
   res.json(profile)
 }
 
